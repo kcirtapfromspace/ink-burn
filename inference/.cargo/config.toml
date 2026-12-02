@@ -1,7 +1,8 @@
-# The tests run one at a time. Burn's autotuner times its kernels on first use and keeps the
-# fastest for each shape; while several tests tune the same shapes at once, with an empty
-# tune cache, two passes of one network can run on different kernels and differ in the last
-# bits (2e-8 on values of 1e-2, seen 1 Dec 2026 on an Apple M1 Ultra). Three tests ask two
-# passes for the same bits and failed then; alone, or with the cache filled, they pass.
+# The tests run one at a time. Three tests ask two passes of one network for the same bits.
+# Run side by side on an empty tune cache they failed (1 Dec 2026, Apple M1 Ultra): the
+# passes differed by 2e-8 on values of 1e-2 for the kernels Burn's autotuner chooses, and by
+# nothing for the direct loop. Alone, or with the cache filled, they pass. Burn times its
+# kernels on first use and keeps the fastest for each shape; that several tests were tuning
+# the same shapes at once is the likely cause, not a proven one. See docs/results.md.
 [env]
 RUST_TEST_THREADS = "1"

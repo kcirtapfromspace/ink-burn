@@ -204,9 +204,10 @@ of 1e-2, for the kernels that go through Burn's autotuner (`auto`, `matmul`) and
 `direct`, and agreement with the CPU held (4e-6 of the greatest logit, where the bound is
 1e-4). In the half test they differed by about 1e-7 on values of 0.1.
 Alone, or once the cache is filled, all three pass, with empty caches too. So the tests of
-`inference/` now run one at a time (`inference/.cargo/config.toml`). It took several
-threads tuning the same shapes at once; a run of the program is one job on the device, and
-alone on an empty cache two passes gave the same bits.
+`inference/` now run one at a time (`inference/.cargo/config.toml`). It took both at
+once, tests side by side and empty caches, which points at several threads timing kernels
+for the same shapes together; that cause is likely, not proven. A run of the program is one
+job on the device, and alone on an empty cache two passes gave the same bits.
 
 **The reference stack on Metal**, each map against the LibTorch reference map of November:
 
