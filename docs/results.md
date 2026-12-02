@@ -180,3 +180,44 @@ the optional `--defect-bank` path (`defects.rs`, its flags and the `mask-bank` c
 `main.rs`, and its 20 lines of use in `train.rs`), which is off unless asked for.
 
 ## Run again from these files
+
+1 December 2026, on an Apple M1 Ultra (macOS 27.2) with Rust 1.100.1 and the LibTorch 2.11
+SDK, from commit `ec32090` of this repository; the maps are from a fresh clone of it.
+
+**Tests.**
+
+| Crate | Command | Result |
+|---|---|---|
+| `burn-kernels` | `cargo test --release --locked --features cpu,metal`, tune caches empty | 56 of 56, and the small model's own test |
+| `ink-burn` | the same run | 49 of 49; one ignored by default (two minutes on the CPU backend) |
+| `ink-studio` | `cargo test --release --locked -- --test-threads=1` | 8 of 8 |
+| `ink-train` | `cargo test --release --locked`, sample rows from `training/samples/fetch.sh` | 58 of 58; one ignored by default (it needs a GPU) |
+
+The sample rows are 33 files, each of the size and SHA-256 in `fetched.tsv`; the fetched
+`data.json` has the SHA-256 the release recorded (`01eecf6d…bda41a7f`).
+
+**One thing found.** Run side by side with empty tune caches, three `ink-burn` tests failed:
+`cpu_and_metal::agree_on_the_whole_network`, its TF32 variant and
+`metal_half::half_agrees_with_float32_at_full_size`. Each asks two passes of one network for
+the same bits. In the two float32 tests the passes differed by 1.9e-9 to 2.0e-8 on values
+of 1e-2, for the kernels that go through Burn's autotuner (`auto`, `matmul`) and not for
+`direct`, and agreement with the CPU held (4e-6 of the greatest logit, where the bound is
+1e-4). In the half test they differed by about 1e-7 on values of 0.1.
+Alone, or once the cache is filled, all three pass, with empty caches too. So the tests of
+`inference/` now run one at a time (`inference/.cargo/config.toml`). It took several
+threads tuning the same shapes at once; a run of the program is one job on the device, and
+alone on an empty cache two passes gave the same bits.
+
+**The reference stack on Metal**, each map against the LibTorch reference map of November:
+
+| | Greatest difference | r | 8-bit maps | By the rule |
+|---|---|---|---|---|
+| `ink-burn` float32 | 1.07e-6 | 0.999999999996 | 26 of 1,478,656 one step apart, none further | same |
+| `ink-burn` split, `--plan r4` | 1.25e-6 | 1.000000000000 | 34 one step apart, none further | same |
+| `ink-burn` half, `--plan r4` | 0.00323 | 0.9999989 | 93.89% equal, 6.11% one step apart, none further | same in half |
+| `ink-studio`, `--device mps` | 0 | 1 | all equal | the same file (SHA-256 `338efd293a7f…106d5783`) |
+
+The self-check passed before each run. No time is given: the GPU was shared.
+
+**Not run again:** anything on CUDA or on the Jetson, and `ink-train eval` and `train`, which
+need the full datasets and a large card.
