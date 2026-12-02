@@ -1,0 +1,13 @@
+# The ink model on Burn as two packages: the kernels as a library other Burn models of ours
+# can use (rust-burn-kernels), and the ink program on top of it (rust-ink-burn).
+#   Mac:    cargo build --release --locked -p ink-burn --features cpu,metal
+#   Linux:  cargo build --release --locked -p ink-burn --features cpu,cuda
+#           (CUDARC_CUDA_VERSION=12080 or 12060 picks the CUDA bindings)
+# The same from inside rust-ink-burn/ without `-p ink-burn`.
+[workspace]
+resolver = "3"
+members = ["rust-burn-kernels", "rust-ink-burn"]
+
+[profile.dev]
+debug = 0
+incremental = false

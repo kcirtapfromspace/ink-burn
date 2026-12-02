@@ -1,0 +1,112 @@
+{
+  "norm": "fused",
+  "upsample": "up-first",
+  "kernels": {
+    "stem": "sync-cyclic/cmma/t16x16x16/p2x3x1/s4x1",
+    "level0": "sync-cyclic/cmma/t16x16x16/p2x3x2/s8x1/problem/double",
+    "down0": "sync-cyclic/cmma/t32x8x16/p1x12x1/s8x1",
+    "level1": "sync-cyclic/cmma/t8x32x16/p4x3x2/s4x1",
+    "down1": "sync-cyclic/cmma/t16x16x16/p2x6x2/s16x1/double",
+    "level2": "sync-cyclic/cmma/t8x32x16/p2x3x2/s16x1",
+    "down2": "sync-cyclic/cmma/t16x16x16/p1x6x2/s4x1",
+    "level3": "sync-tilewise/cmma/t8x32x16/p2x4x2/s4x1/double",
+    "down3": "sync-tilewise/cmma/t32x8x16/p1x8x2/s4x1",
+    "level4": "sync-tilewise/cmma/t32x8x16/p1x1x8/s2x4"
+  },
+  "found_by": {
+    "job": "tilings-a100-2",
+    "script": "outputs/ink-burn-v1/r4/experiments/tilings.sh",
+    "tables": [
+      "outputs/ink-burn-v1/r4/runs/tilings-a100-2/out/card-plan.tsv"
+    ],
+    "a_record_of_the_job_with_this_plan": "outputs/ink-burn-v1/r4/runs/tilings-a100-2/out/complete-cardplan.json",
+    "card_by_nvidia_smi": "NVIDIA A100-SXM4-80GB, 81920 MiB, 595.112.07",
+    "crate": "bundle-b6",
+    "binary_sha256": "668de6cfd27a4033669c42d6931a4eec518dcc7aaee274ed6d90944189dd4a7c",
+    "job_created": "2026-11-19T06:16:56.460000+00:00",
+    "rule": "for each layer the fastest kernel of the search whose result on the layer's test operands is the default kernel's in every bit (values_differing 0); a batch plan is the one-a-batch plan with the five large layers' kernels replaced by those of a search at that batch size"
+  },
+  "batch_size": 1,
+  "layers": [
+    {
+      "layer": "stem",
+      "kernel": "sync-cyclic/cmma/t16x16x16/p2x3x1/s4x1",
+      "default_ms": 2.6244,
+      "t4_kernel_ms": 0.2923,
+      "kernel_ms": 0.2923,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "level0",
+      "kernel": "sync-cyclic/cmma/t16x16x16/p2x3x2/s8x1/problem/double",
+      "default_ms": 1.9129,
+      "t4_kernel_ms": 0.6974,
+      "kernel_ms": 0.6631,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "down0",
+      "kernel": "sync-cyclic/cmma/t32x8x16/p1x12x1/s8x1",
+      "default_ms": 0.8743,
+      "t4_kernel_ms": 0.4759,
+      "kernel_ms": 0.4759,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "level1",
+      "kernel": "sync-cyclic/cmma/t8x32x16/p4x3x2/s4x1",
+      "default_ms": 1.5063,
+      "t4_kernel_ms": 0.5874,
+      "kernel_ms": 0.5411,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "down1",
+      "kernel": "sync-cyclic/cmma/t16x16x16/p2x6x2/s16x1/double",
+      "default_ms": 0.7676,
+      "t4_kernel_ms": 0.4787,
+      "kernel_ms": 0.4787,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "level2",
+      "kernel": "sync-cyclic/cmma/t8x32x16/p2x3x2/s16x1",
+      "default_ms": 1.4112,
+      "t4_kernel_ms": 0.7136,
+      "kernel_ms": 0.4547,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "down2",
+      "kernel": "sync-cyclic/cmma/t16x16x16/p1x6x2/s4x1",
+      "default_ms": 0.4914,
+      "t4_kernel_ms": 0.4427,
+      "kernel_ms": 0.4427,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "level3",
+      "kernel": "sync-tilewise/cmma/t8x32x16/p2x4x2/s4x1/double",
+      "default_ms": 0.9585,
+      "t4_kernel_ms": 0.7617,
+      "kernel_ms": 0.5211,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "down3",
+      "kernel": "sync-tilewise/cmma/t32x8x16/p1x8x2/s4x1",
+      "default_ms": 0.5715,
+      "t4_kernel_ms": 0.5379,
+      "kernel_ms": 0.5176,
+      "timed_at_batch_size": 1
+    },
+    {
+      "layer": "level4",
+      "kernel": "sync-tilewise/cmma/t32x8x16/p1x1x8/s2x4",
+      "default_ms": 1.3189,
+      "t4_kernel_ms": 0.5485,
+      "kernel_ms": 0.4461,
+      "timed_at_batch_size": 1
+    }
+  ]
+}

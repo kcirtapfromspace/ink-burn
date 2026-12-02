@@ -1,0 +1,17 @@
+[package]
+name = "ink-studio"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+anyhow = "=1.0.100"
+serde_json = { version = "=1.0.145", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "=0.10.9"
+ndarray = "=0.17.2"
+ndarray-npy = { version = "=0.10.0", default-features = false }
+tch = "=0.24.0"
+
+[profile.dev]
+debug = 0
+incremental = false

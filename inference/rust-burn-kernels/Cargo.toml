@@ -1,0 +1,45 @@
+[package]
+name = "burn-kernels"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Kernels for 3D-convolution models on Burn: float16 and split-precision convolutions on the tensor cores, a fused GroupNorm with SiLU, upsampling, a float32 product that is right on every card, and a self-check"
+
+# One feature per backend. A build names the ones its machine can run:
+#   Mac:    --features cpu,metal
+#   Linux:  --features cpu,cuda   (CUDARC_CUDA_VERSION=12080 or 12060 picks the CUDA bindings)
+[features]
+default = []
+cpu = ["dep:burn-ndarray", "dep:rayon"]
+metal = ["dep:burn-wgpu", "dep:burn-cubecl", "dep:cubecl-runtime", "dep:cubek"]
+cuda = ["dep:burn-cuda", "dep:burn-cubecl", "dep:cubecl-runtime", "dep:cubek"]
+
+[dependencies]
+anyhow = "=1.0.100"
+serde_json = { version = "=1.0.145", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "=0.10.9"
+burn-tensor = { version = "=0.21.0", default-features = false, features = ["std"] }
+burn-ndarray = { version = "=0.21.0", optional = true, default-features = false, features = ["std", "simd", "multi-threads"] }
+# `autotune`: Burn times its convolution and reduction kernels on first use and keeps the
+# fastest for each shape (see src/backend.rs).
+burn-wgpu = { version = "=0.21.0", optional = true, default-features = false, features = ["std", "metal", "autotune"] }
+burn-cuda = { version = "=0.21.0", optional = true, default-features = false, features = ["std", "autotune"] }
+# Only to name Burn's convolution kernel on the GPU backends (`ConvStrategy`, src/conv.rs).
+burn-cubecl = { version = "=0.21.0", optional = true, default-features = false, features = ["std", "autotune"] }
+# Only for `--precision half`: Burn's implicit-GEMM convolution asked for float16 operands and a
+# float32 result (src/conv.rs). It is the crate burn-cubecl launches its convolutions from.
+cubek = { version = "=0.2.0", optional = true, default-features = false, features = ["stdlib", "matmul", "convolution"] }
+# Only to name the directory of the autotune cache.
+cubecl-runtime = { version = "=0.10.0", optional = true, default-features = false, features = ["std"] }
+rayon = { version = "=1.12.0", optional = true }
+
+# The small model that is not the ink model: a program, and the same program as a test
+# (it starts itself again for the search, which the test harness could not do).
+[[example]]
+name = "small_net"
+required-features = ["cpu"]
+
+[[test]]
+name = "small_net"
+harness = false
+required-features = ["cpu"]

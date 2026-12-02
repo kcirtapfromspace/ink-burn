@@ -1,0 +1,27 @@
+[package]
+name = "ink-train"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+anyhow = "=1.0.100"
+blosc-src = { version = "=0.3.8", default-features = false, features = ["lz4", "zstd"] }
+ink-studio = { path = "../rust-ink-studio" }
+ndarray = "=0.17.2"
+ndarray-npy = { version = "=0.10.0", default-features = false }
+png = "=0.17.16"
+rand = "=0.8.5"
+rand_distr = "=0.4.3"
+reqwest = { version = "=0.12.28", default-features = false, features = ["blocking", "rustls-tls"] }
+serde_json = { version = "=1.0.145", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "=0.10.9"
+tch = "=0.24.0"
+
+[profile.dev]
+debug = 0
+incremental = false
+opt-level = 2
+
+[profile.release]
+debug = 0

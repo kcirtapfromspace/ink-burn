@@ -1,0 +1,4 @@
+target/
+# The sample rows fetch.sh brings (CC BY-NC 4.0 data, not part of this repository)
+training/samples/release/
+training/samples/expanded9/

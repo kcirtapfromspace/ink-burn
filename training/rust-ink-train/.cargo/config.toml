@@ -1,0 +1,7 @@
+# The tests run one at a time. Several of them seed LibTorch's global random generator and
+# then draw from it (two models built from one seed must get the same weights); a test on
+# another thread that draws in between changes what they get. Seen 19 Nov 2026:
+# `evaluation_mode_equals_the_inference_port_and_weights_round_trip` failed
+# beside the others (difference 0.006) and passes alone and on one thread.
+[env]
+RUST_TEST_THREADS = "1"
