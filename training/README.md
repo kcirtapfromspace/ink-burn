@@ -52,7 +52,7 @@ ink-train eval --device cuda --checkpoint studio-softloss-20261023-ema.safetenso
     --studio-root /data/studio --batch 4
 
 # The Reader v2 label rows for the mixture: labels from the dataset's archive, CT from the
-# organisers' public Zarr store.
+# organisers' public Zarr store. The labels are moved onto the ink (see below).
 ink-train prepare-reader --labels DIR --manifest manifest.csv --out DIR
 
 # The last stage. A run found in --out with the same settings is continued.
@@ -70,6 +70,26 @@ release's folders, as `../../expanded9/prepared/<id>` and `../../reader-rows/<id
 (`jobs/train.sh` builds it from links). `ink-train` refuses a `data.json` whose SHA-256 is
 not the release's.
 
+### Labels that lay beside the ink
+
+In 66 of the 70 segments of `reader-v2-labels`, the published labels lie about 7 pixels (0.1 mm
+measured along the diagonal) away from the ink they mark. The four PHerc0172 segments are right.
+The cause was reported in October 2026 in
+[ScrollPrize/villa issue 2243](https://github.com/ScrollPrize/villa/issues/2243). We measured the
+distance on all 70 segments and corrected it only after our own runs.
+
+- `prepare-reader` now moves the labels onto the ink, and writes the distance into each row's
+  `ready.json` as `label_shift_px`.
+- `train` refuses Reader rows whose labels were not moved. Rows prepared by an older version of
+  this program are among them: prepare them again into a new folder.
+- **To repeat the release's last stage, use the labels as published**, because the released
+  weights were trained on them: `prepare-reader --label-shift none`, then
+  `train --published-labels`.
+
+We have not measured how much the moved labels change a trained model.
+
+### The scripts of our runs
+
 `jobs/` holds the scripts that ran on rented GPUs, as they ran: `build.sh` (a Linux build
 against the CUDA LibTorch inside the public image `pytorch/pytorch:2.11.0-cuda12.8-cudnn9-devel`,
 Python never started), `g1.sh` (the holdout scores and the fixed-batch learning test),
@@ -77,7 +97,9 @@ Python never started), `g1.sh` (the holdout scores and the fixed-batch learning 
 and continued if found). They expect a storage folder at `/work` (sources with a
 `SHA256SUMS`, binaries, weights, `config/mixture.json`, runs) and the datasets mounted read
 only at `/data/studio`, `/data/expanded9` and `/data/reader-v2`. The reproduction was
-`train.sh BIN RUN parent --precision bfloat16 --seed 2026102301`.
+`train.sh BIN RUN parent --precision bfloat16 --seed 2026102301`. They ran before the labels were
+moved: with today's program the reproduction also needs the two options above, one in `reader.sh`
+and one at the end of the `train.sh` line.
 
 ## What a run needs
 
@@ -106,9 +128,10 @@ The gates were written before the runs. Details and conditions:
 - **The evaluation reproduces the published scores.** Parent weights AP 0.77946 (published
   0.7791), released weights 0.75360 (published 0.7536), float32 on a Tesla T4; float16 moves
   AP by 0.00005.
-- **The last stage is reproduced.** Final EMA weights: AP 0.7535 and AUC 0.8251 on the
-  holdout (released: 0.7536, 0.8251), 92 minutes on an H200. Against the released weights on
-  one test window of 1,216 x 1,216 pixels: r 0.9955, mean difference 0.016, greatest 0.249.
+- **The last stage is reproduced**, on the labels as published. Final EMA weights: AP 0.7535
+  and AUC 0.8251 on the holdout (released: 0.7536, 0.8251), 92 minutes on an H200. Against the
+  released weights on one test window of 1,216 x 1,216 pixels: r 0.9955, mean difference 0.016,
+  greatest 0.249.
 - **Stated departures from the reference:** random draws come from a Rust generator, so no
   run matches the reference update for update; the warp samples (x, y) and then depth where
   the reference makes one 3D call (the two differ by at most 0.0041 of a grey level on

@@ -39,6 +39,7 @@ eval   Scores the release's fixed 841 holdout (AP and AUC, central 32 px). Opens
 train  Trains in place and writes the run into --out DIR; a run found there with the same
        settings is continued. --studio-root DIR [--studio-rows ID,ID]
        --mixture FILE --mixture-folder DIR [--skip-rows-containing TEXT] | --no-atlas
+       [--published-labels]   accept Reader rows whose labels lie beside the ink (see prepare-reader)
        [--updates 3000] [--peak-lr 6e-5] [--warmup 200] [--replay 20] [--batch 64]
        [--microbatch 16] [--loss soft|masked] [--smooth 0.25] [--ema-decay 0.998]
        [--eval-every 1000] [--log-every 50] [--seed N] [--eval-batch 16] [--eval-limit N]
@@ -51,6 +52,9 @@ prepare-reader  Prepares the Reader v2 label rows for the atlas: label planes fr
        extracted label archive, CT from the organisers' public store. Takes no device or weights.
        --labels DIR --manifest FILE --out DIR [--objects 0139,0500P2,0343P,0172]
        [--max-patches 0172=700] [--workers 48] [--plan-only]
+       [--label-shift 0009B=7,0139=7,0814=7,0343P=7,0500P2=8 | none]  pixels each object's
+       labels are moved so that they lie on the ink; 0 where not named; none takes the labels
+       as published, as the released weights were trained
 
 mask-bank  Builds the bank of 128 px crops of real valid masks for step 2's defects.
        --list FILE (one surface-valid.npy path a line) --out FILE.npy [--per-mask 40]
@@ -61,7 +65,7 @@ Each result is JSON on standard output, one object a line.";
 /// SHA-256 of the release's `data.json`, as its run configuration records it.
 const RELEASE_DATA_SHA256: &str =
     "01eecf6db026fe9397513854ce4f6fe7b85b7738c023c40ed0294d38bda41a7f";
-const SWITCHES: [&str; 7] = [
+const SWITCHES: [&str; 8] = [
     "--plan-only",
     "--random-weights",
     "--no-atlas",
@@ -69,6 +73,7 @@ const SWITCHES: [&str; 7] = [
     "--replay-from-opened-rows",
     "--plain-augmentation",
     "--any-data",
+    "--published-labels",
 ];
 const COMMON: [&str; 6] = [
     "--device",
@@ -372,6 +377,7 @@ fn run_training(args: &[String]) -> Result<()> {
         "--mixture",
         "--mixture-folder",
         "--skip-rows-containing",
+        "--published-labels",
         "--no-atlas",
         "--out",
         "--updates",
@@ -453,6 +459,24 @@ fn run_training(args: &[String]) -> Result<()> {
     let rehearsal: Option<i64> = options.maybe("--load-only")?;
     let root = PathBuf::from(options.need("--studio-root")?);
     let (doc, data_hash) = studio_doc(&root, options.on("--any-data"))?;
+    // The mixture's rows are checked before the weights and the data are read, which takes minutes.
+    let mixture = if options.on("--no-atlas") {
+        None
+    } else {
+        let path = Path::new(options.need("--mixture")?);
+        let text = std::fs::read_to_string(path)?;
+        let mut mixture = Mixture::parse(&text, Path::new(options.need("--mixture-folder")?))?;
+        let named = mixture.rows.len();
+        if let Some(skip) = options.text("--skip-rows-containing") {
+            mixture
+                .rows
+                .retain(|row| !row.to_string_lossy().contains(skip));
+        }
+        if !options.on("--published-labels") {
+            reader_rows::refuse_misplaced(&mixture.rows)?;
+        }
+        Some((path, mixture, named))
+    };
     let model = match rehearsal {
         Some(_) => None,
         None => {
@@ -475,18 +499,7 @@ fn run_training(args: &[String]) -> Result<()> {
         json!({"event": "studio_store", "rows": studio.rows().count(), "bytes": studio.bytes(),
             "data_json_sha256": data_hash, "seconds": began.elapsed().as_secs_f64()})
     );
-    let atlas_parts = if options.on("--no-atlas") {
-        None
-    } else {
-        let path = Path::new(options.need("--mixture")?);
-        let text = std::fs::read_to_string(path)?;
-        let mut mixture = Mixture::parse(&text, Path::new(options.need("--mixture-folder")?))?;
-        let named = mixture.rows.len();
-        if let Some(skip) = options.text("--skip-rows-containing") {
-            mixture
-                .rows
-                .retain(|row| !row.to_string_lossy().contains(skip));
-        }
+    let atlas_parts = if let Some((path, mixture, named)) = mixture {
         let began = Instant::now();
         let atlas = Atlas::open(&mixture.rows, threads)?;
         let members = mixture.members(&atlas)?;
@@ -500,6 +513,8 @@ fn run_training(args: &[String]) -> Result<()> {
                 "seconds": began.elapsed().as_secs_f64()})
         );
         Some((atlas, members))
+    } else {
+        None
     };
     let bank = options
         .text("--defect-bank")
@@ -537,6 +552,7 @@ fn prepare_reader(args: &[String]) -> Result<()> {
         "--out",
         "--objects",
         "--max-patches",
+        "--label-shift",
         "--workers",
         "--plan-only",
     ];
@@ -565,6 +581,22 @@ fn prepare_reader(args: &[String]) -> Result<()> {
             ))
         })
         .collect::<Result<_>>()?;
+    let shifts: Vec<(&str, usize)> = match options.text("--label-shift") {
+        None => reader_rows::LABEL_SHIFTS.to_vec(),
+        Some("none") => Vec::new(),
+        Some(text) => text
+            .split(',')
+            .map(|pair| {
+                let (object, pixels) = pair
+                    .split_once('=')
+                    .context("--label-shift takes OBJECT=PIXELS, or none")?;
+                Ok((
+                    object,
+                    pixels.parse().context("--label-shift takes pixels")?,
+                ))
+            })
+            .collect::<Result<_>>()?,
+    };
     let workers: usize = options.number("--workers", 48)?;
     let fetch = if options.on("--plan-only") {
         None
@@ -587,6 +619,10 @@ fn prepare_reader(args: &[String]) -> Result<()> {
             cap,
             workers,
             fetch.as_ref().map(|f| f as &reader_rows::Fetch),
+            shifts
+                .iter()
+                .find(|(object, _)| *object == row.object)
+                .map_or(0, |&(_, pixels)| pixels),
         )?;
         if ready["status"] != "empty" {
             prepared += 1;

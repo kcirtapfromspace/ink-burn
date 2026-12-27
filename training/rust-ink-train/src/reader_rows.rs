@@ -17,7 +17,7 @@ use std::{
     collections::BTreeSet,
     fs::{self, File},
     io::BufWriter,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
     time::Instant,
 };
@@ -305,6 +305,61 @@ fn write_png(path: &Path, pixels: &[u8], shape: [usize; 2]) -> Result<()> {
     Ok(())
 }
 
+/// How far (pixels, on both axes) the published labels of each object lie from the ink, from
+/// the meshes of all 70 segments. Objects not named here need no shift.
+pub const LABEL_SHIFTS: [(&str, usize); 5] = [
+    ("0009B", 7),
+    ("0139", 7),
+    ("0814", 7),
+    ("0343P", 7),
+    ("0500P2", 8),
+];
+
+/// Refuses prepared Reader rows whose labels still lie beside the ink. A row's `ready.json`
+/// says how far its labels were moved; rows prepared before that was recorded say nothing,
+/// which counts as 0. Rows of other sources are not looked at.
+pub fn refuse_misplaced(folders: &[PathBuf]) -> Result<()> {
+    let mut misplaced = Vec::new();
+    for folder in folders {
+        let path = folder.join("ready.json");
+        let ready: Value = serde_json::from_slice(
+            &fs::read(&path).with_context(|| format!("Cannot read {}", path.display()))?,
+        )?;
+        let id = ready["id"].as_str().unwrap_or_default();
+        let due = LABEL_SHIFTS
+            .iter()
+            .any(|(object, _)| id.starts_with(&format!("reader-{object}-")));
+        if due && ready["label_shift_px"].as_u64().unwrap_or(0) == 0 {
+            misplaced.push(id.to_string());
+        }
+    }
+    ensure!(
+        misplaced.is_empty(),
+        "{} Reader rows hold labels that lie about 0.1 mm beside the ink (first: {}). Prepare them \
+         again with this program's prepare-reader into a new folder, or give --published-labels to \
+         train on them as they are, which is how the released weights were trained",
+        misplaced.len(),
+        misplaced[0]
+    );
+    Ok(())
+}
+
+/// `new[y][x] = old[y + shift][x + shift]`; what would come from outside the canvas is 0.
+///
+/// The published labels of a finer scan's map were made by a plain resize onto the native canvas,
+/// while the finer mesh is a regrid about node centres. Per axis, native pixel `i` belongs to the
+/// stored label at `i + 10 (1 - m/n)` (`m`, `n`: native and finer node counts).
+pub fn shift_plane(old: &[u8], shape: [usize; 2], shift: usize) -> Vec<u8> {
+    let [h, w] = shape;
+    let mut new = vec![0u8; h * w];
+    for y in 0..h.saturating_sub(shift) {
+        for x in 0..w.saturating_sub(shift) {
+            new[y * w + x] = old[(y + shift) * w + x + shift];
+        }
+    }
+    new
+}
+
 const FILES: [&str; 5] = [
     "ct-tiles.npy",
     "tiles.npy",
@@ -315,7 +370,9 @@ const FILES: [&str; 5] = [
 
 /// Prepares one segment under `out/reader-<object>-<segment>` and returns its `ready.json`.
 /// A folder that is already complete is left as it is. `fetch` is `None` to plan only: the
-/// layout is computed and reported, and nothing is fetched or written.
+/// layout is computed and reported, and nothing is fetched or written. `shift` moves both label
+/// planes by that many pixels towards the origin ([`shift_plane`]); 0 takes them as published.
+/// A planned row's counts are taken before invalid CT is removed.
 pub fn prepare(
     row: &Segment,
     labels: &Path,
@@ -323,11 +380,16 @@ pub fn prepare(
     cap: Option<usize>,
     workers: usize,
     fetch: Option<&Fetch>,
+    shift: usize,
 ) -> Result<Value> {
     let id = format!("reader-{}-{}", row.object, row.segment);
     let folder = out.join(&id);
     if let Ok(bytes) = fs::read(folder.join("ready.json")) {
         let ready: Value = serde_json::from_slice(&bytes)?;
+        ensure!(
+            ready["label_shift_px"].as_u64().unwrap_or(0) == shift as u64,
+            "{id}: this folder was prepared with another label shift; use a new --out"
+        );
         if ready["status"] == "empty"
             || (ready["status"] == "complete"
                 && ready["missing_chunks"] == 0
@@ -345,16 +407,23 @@ pub fn prepare(
         row.label_z + 7
     );
     let source = labels.join(&row.object).join(&row.segment);
-    let ink = label_plane(
+    let mut ink = label_plane(
         &source.join(format!("{}_inklabels.zarr", row.segment)),
         row.label_z,
         row.canvas,
     )?;
-    let supervised = label_plane(
+    let mut supervised = label_plane(
         &source.join(format!("{}_supervision_mask.zarr", row.segment)),
         row.label_z,
         row.canvas,
     )?;
+    // As published, supervision lies inside the native render's valid area: this is what an
+    // absent CT chunk is checked against below.
+    let published = supervised.clone();
+    if shift > 0 {
+        ink = shift_plane(&ink, [h, w], shift);
+        supervised = shift_plane(&supervised, [h, w], shift);
+    }
     let layout = layout(&ink, &supervised, [h, w], cap, &row.segment)?;
     let mut ready = json!({
         "id": id, "scroll": scroll(&row.object)?, "role": "train", "shape": [h, w],
@@ -366,6 +435,7 @@ pub fn prepare(
         "planes": [row.label_z - 8, row.label_z + 7], "canvas_zyx": [depth, h, w],
         "supervised_pixels": layout.supervised_pixels, "ink_pixels": layout.ink_pixels,
         "prepared_by": "rust-ink-train reader_rows, after prepare_reader.py",
+        "label_shift_px": shift,
     });
     let Some(fetch) = fetch else {
         ready["status"] = json!("planned");
@@ -373,7 +443,7 @@ pub fn prepare(
     };
     fs::create_dir_all(&folder)?;
     if layout.coordinates.is_empty() {
-        ready = json!({"id": id, "status": "empty"});
+        ready = json!({"id": id, "status": "empty", "label_shift_px": shift});
         fs::write(
             folder.join("ready.json"),
             serde_json::to_vec_pretty(&ready)?,
@@ -442,9 +512,9 @@ pub fn prepare(
         .copied()
         .filter(|&[ty, tx]| {
             (ty * TILE..((ty + 1) * TILE).min(h)).any(|y| {
-                layout.state[y * w + tx * TILE..y * w + ((tx + 1) * TILE).min(w)]
+                published[y * w + tx * TILE..y * w + ((tx + 1) * TILE).min(w)]
                     .iter()
-                    .any(|&s| s > 0)
+                    .any(|&s| s > 127)
             })
         })
         .collect();
@@ -455,6 +525,28 @@ pub fn prepare(
         labelled[0]
     );
     ready["absent_chunks_read_as_zero"] = json!(absent.len());
+    if shift > 0 {
+        // A moved label may reach past the native render: no CT on the label plane, no target.
+        for (&[ty, tx], tile) in layout
+            .tiles
+            .iter()
+            .zip(ct.as_chunks::<{ TILE * TILE * PLANES }>().0)
+        {
+            for y in ty * TILE..((ty + 1) * TILE).min(h) {
+                for x in tx * TILE..((tx + 1) * TILE).min(w) {
+                    let pixel = (y - ty * TILE) * TILE + x - tx * TILE;
+                    if tile[pixel * PLANES + 8] == 0 {
+                        ink[y * w + x] = 0;
+                        supervised[y * w + x] = 0;
+                    }
+                }
+            }
+        }
+        // The layout's counts were taken before the removal; report what is written.
+        let known = || ink.iter().zip(&supervised).filter(|&(_, &s)| s > 127);
+        ready["supervised_pixels"] = json!(known().count());
+        ready["ink_pixels"] = json!(known().filter(|&(&i, _)| i > 127).count());
+    }
     let partial = folder.join("ct-tiles.partial.npy");
     write_npy(
         &partial,
@@ -499,6 +591,53 @@ pub fn prepare(
 mod tests {
     use super::*;
     use crate::data::{Atlas, CONTEXT, CONTEXT_CT, CONTEXT_STATE};
+
+    #[test]
+    fn a_shifted_plane_takes_the_pixel_further_from_the_origin() {
+        let mut old = vec![0u8; 32 * 32];
+        old[20 * 32 + 17] = 255;
+        let new = shift_plane(&old, [32, 32], 7);
+        assert_eq!(new[13 * 32 + 10], 255);
+        assert_eq!(new.iter().filter(|&&v| v > 0).count(), 1);
+    }
+
+    #[test]
+    fn rows_with_labels_beside_the_ink_are_refused_by_name() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target/reader-shift-test")
+            .join(std::process::id().to_string());
+        let _ = fs::remove_dir_all(&root);
+        let row = |id: &str, shift: Option<usize>| -> Result<PathBuf> {
+            let folder = root.join(format!("{id}-{shift:?}"));
+            fs::create_dir_all(&folder)?;
+            let mut ready = json!({"id": id, "status": "complete"});
+            if let Some(pixels) = shift {
+                ready["label_shift_px"] = json!(pixels);
+            }
+            fs::write(folder.join("ready.json"), serde_json::to_vec(&ready)?)?;
+            Ok(folder)
+        };
+        // Moved rows, an object that needs no shift, and a row of another source pass.
+        let good = [
+            row("reader-0139-a", Some(7))?,
+            row("reader-0500P2-b", Some(8))?,
+            row("reader-0172-c", None)?,
+            row("repo-20241102160330", None)?,
+        ];
+        refuse_misplaced(&good)?;
+        // A row prepared before the shift was recorded, and one prepared with a shift of 0.
+        for (id, shift) in [("reader-0814-old", None), ("reader-0009B-zero", Some(0))] {
+            let mut rows = good.to_vec();
+            rows.push(row(id, shift)?);
+            let error = refuse_misplaced(&rows).unwrap_err().to_string();
+            assert!(
+                error.starts_with("1 Reader rows") && error.contains(id),
+                "{error}"
+            );
+        }
+        fs::remove_dir_all(&root)?;
+        Ok(())
+    }
 
     #[test]
     fn manifest_lines_parse_and_bad_ones_are_refused() -> Result<()> {
@@ -654,6 +793,7 @@ mod tests {
             None,
             4,
             None,
+            0,
         )?;
         assert_eq!(planned["status"], "planned");
         assert_eq!(
@@ -670,6 +810,7 @@ mod tests {
             None,
             4,
             Some(&store),
+            0,
         )?;
         assert_eq!(ready["status"], "complete");
         assert_eq!(ready["planes"], json!([1, 16]));
@@ -683,6 +824,7 @@ mod tests {
             None,
             4,
             Some(&store),
+            0,
         )?;
         assert_eq!(*fetched.lock().expect("test"), 8);
 
@@ -737,6 +879,7 @@ mod tests {
             None,
             4,
             Some(&lacking),
+            0,
         )
         .unwrap_err()
         .to_string();
