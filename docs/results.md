@@ -222,3 +222,31 @@ The self-check passed before each run. No time is given: the GPU was shared.
 
 **Not run again:** anything on CUDA or on the Jetson, and `ink-train eval` and `train`, which
 need the full datasets and a large card.
+
+## The Mac download, v0.1.0
+
+26 December 2026, on an Apple M1 Ultra (macOS 27.2.1) with Rust 1.101.0, from a fresh clone. The
+program tested here is the one in the release's download.
+
+**Tests.** `cargo test --release --locked --features cpu,metal` in `inference/`: 56 of 56 in
+`burn-kernels` and 49 of 49 in `ink-burn`, one ignored by default (two minutes on the CPU
+backend). The self-check passed on Metal.
+
+**Three scrolls.** One public window of each, `[17, 384, 384]`, float32, first plane 0, each map
+against `ink-studio`'s (LibTorch 2.11) of the same window on the same Mac. By the rule R1:
+
+| Scroll | Plane order | Stride | Greatest difference | 8-bit maps, of 147,456 pixels | Word |
+|---|---|---|---|---|---|
+| PHerc0139 | as stored | 64 | 6.0e-7 | 3 one step apart, none further | SAME |
+| PHerc0139 | `--reverse` | 64 | 5.4e-7 | all equal | SAME |
+| PHerc0139 | as stored | 48 | 7.2e-7 | all equal | SAME |
+| PHerc0009B | as stored | 64 | 4.5e-7 | 2 one step apart, none further | SAME |
+| PHerc0009B | `--reverse` | 64 | 7.7e-7 | 1 one step apart, none further | SAME |
+| PHerc0814 | as stored | 64 | 6.6e-7 | 2 one step apart, none further | SAME |
+| PHerc0814 | `--reverse` | 64 | 8.6e-7 | 8 one step apart, none further | SAME |
+
+As a control, a map against the map of the reversed planes is refused by the same rule. The
+model was trained on parts of these three scrolls, so the table shows equal output and not
+accuracy. No time is given: the GPU was shared.
+
+**Not run:** other Macs, older versions of macOS, CUDA and the Jetson.
