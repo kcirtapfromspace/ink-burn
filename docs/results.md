@@ -182,7 +182,7 @@ the optional `--defect-bank` path (`defects.rs`, its flags and the `mask-bank` c
 ## Run again from these files
 
 1 December 2026, on an Apple M1 Ultra (macOS 27.2) with Rust 1.100.1 and the LibTorch 2.11
-SDK, from commit `ec32090` of this repository; the maps are from a fresh clone of it.
+SDK, from commit `ec32090` of the copy on GitHub; the maps are from a fresh clone of it.
 
 **Tests.**
 

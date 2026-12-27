@@ -4,11 +4,14 @@
 one program, on a Mac, a Jetson or an NVIDIA card. No Python and no PyTorch. The weights are
 the same and so is the map. It is not a new ink model.
 
-![CT, the LibTorch map, the ink-burn map and their difference on PHerc0139, PHerc0009B and PHerc0814](docs/images/three-scrolls.png)
+![CT, the LibTorch map, the ink-burn map and their difference on PHerc0139, PHerc0009B and PHerc0814](https://raw.githubusercontent.com/kcirtapfromspace/ink-burn/v0.1.0/docs/images/three-scrolls.png)
 
 *The same map on three scrolls: the greatest difference is under one millionth. The model was
 trained on parts of all three, so this shows equal output. It does not show accuracy, and it is
 not a reading. CT: Vesuvius Challenge, CC BY-NC 4.0.*
+
+This project lives at [nerudo.dev/kcirtapfromspace/ink-burn](https://nerudo.dev/kcirtapfromspace/ink-burn).
+The [copy on GitHub](https://github.com/kcirtapfromspace/ink-burn) carries the Mac download.
 
 ## Try it on a Mac, without installing Rust
 
@@ -102,7 +105,8 @@ precision that reads as float32 does (0.116 s a window on an A10G).
 Build (made with Rust 1.99.1 to 1.101.0; nothing else on a Mac, the CUDA toolkit on Linux):
 
 ```sh
-cd inference
+git clone https://nerudo.dev/kcirtapfromspace/ink-burn.git
+cd ink-burn/inference
 cargo build --release --locked -p ink-burn --features cpu,metal    # Mac
 cargo build --release --locked -p ink-burn --features cpu,cuda     # Linux; CUDARC_CUDA_VERSION=12080 or 12060
 ```
