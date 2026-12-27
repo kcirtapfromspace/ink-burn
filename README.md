@@ -1,14 +1,24 @@
-# ink-burn: the Studio ink model in Rust, with no Python
+# ink-burn: look for ink in the Herculaneum scrolls on your own computer
 
-`ink-burn` runs Priyank Aranke's released Studio ink model (`studio-softloss-20261023`) from
-one program, on a Mac, a Jetson or an NVIDIA card. No Python and no PyTorch. The weights are
-the same and so is the map. It is not a new ink model.
+In 79 AD Vesuvius buried a library of papyrus scrolls in Herculaneum. They are burnt and too fragile
+to open, so the [Vesuvius Challenge](https://scrollprize.org) reads them from CT scans. A sheet of
+papyrus is traced through the scan and flattened on a computer. The ink barely shows in the result,
+and AI models are trained to find it.
 
-![CT, the LibTorch map, the ink-burn map and their difference on PHerc0139, PHerc0009B and PHerc0814](https://raw.githubusercontent.com/kcirtapfromspace/ink-burn/v0.1.0/docs/images/three-scrolls.png)
+`ink-burn` is that last step as one program. Give it a flattened piece of a scroll, and it draws a
+map of where ink is likely. It runs on a Mac, a Jetson or an NVIDIA card, with no Python and no
+PyTorch.
 
-*The same map on three scrolls: the greatest difference is under one millionth. The model was
-trained on parts of all three, so this shows equal output. It does not show accuracy, and it is
-not a reading. CT: Vesuvius Challenge, CC BY-NC 4.0.*
+![A CT scan of papyrus, the ink map on PyTorch's engine, the ink map of ink-burn and their difference, for pieces of the scrolls PHerc0139, PHerc0009B and PHerc0814](https://raw.githubusercontent.com/kcirtapfromspace/ink-burn/main/docs/images/ink-maps.png)
+
+*Bright means that the model finds ink likely. The two maps differ by less than one millionth. The
+model was trained on parts of these scrolls, so this shows equal output. It does not show accuracy,
+and it is not a reading. CT: Vesuvius Challenge, CC BY-NC 4.0.*
+
+The AI model is not ours. It is one of the community's public ink models, called "Studio", by Priyank
+Aranke (release `studio-softloss-20261023`). This project runs it with the same weights and the
+same result. It does not find more ink than the original, and it does not read letters: a bright spot
+is a place to look.
 
 This project lives at [nerudo.dev/kcirtapfromspace/ink-burn](https://nerudo.dev/kcirtapfromspace/ink-burn).
 The [copy on GitHub](https://github.com/kcirtapfromspace/ink-burn) carries the Mac download.
@@ -23,8 +33,11 @@ tar -xzf ink-burn-v0.1.0-macos-arm64.tar.gz && cd ink-burn-v0.1.0-macos-arm64
 ./ink-burn selfcheck --backend metal
 ```
 
-Then get the weights (893 MB) and read a stack as [Run the model](#run-the-model) shows. The
-program is not signed by Apple: if you download it with a browser, macOS stops it until you run
+To map a piece of a scroll you need two more things: the model's weights (893 MB) and the flattened
+piece as a stack of layers, for example from [VC3D](https://github.com/ScrollPrize/villa/tree/main/volume-cartographer).
+[Run the model](#run-the-model) shows both.
+
+The program is not signed by Apple: if you download it with a browser, macOS stops it until you run
 `xattr -d com.apple.quarantine ink-burn`.
 
 ## What is here
@@ -39,8 +52,8 @@ The model is a 3D residual U-Net of 223,355,921 parameters (code MIT, weights CC
   the tensor cores, a fused GroupNorm with SiLU, trilinear upsampling, a search for the
   fastest kernel of each layer on the card at hand, and a self-check that runs before the
   first window. Another model can be built from the same pieces.
-- **`ink-train`** trains the same model in Rust on LibTorch 2.11 (through `tch`), with no
-  Python. From the release's parent weights and the public training data it reproduces the
+- **`ink-train`** trains the same model in Rust on LibTorch 2.11, PyTorch's engine (through `tch`),
+  with no Python. From the release's parent weights and the public training data it reproduces the
   release's last stage: average precision 0.7535 on the release's own holdout, where the
   released weights score 0.7536.
 - **`ink-studio`** is the reference: the model on LibTorch, which the other two are held to.

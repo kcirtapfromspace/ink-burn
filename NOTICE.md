@@ -53,7 +53,7 @@ Vesuvius Challenge (scrollprize.org), under its data terms.
 
 ## The figure
 
-`docs/images/three-scrolls.png` shows crops of the Vesuvius Challenge's scans of PHerc0139,
+`docs/images/ink-maps.png` shows crops of the Vesuvius Challenge's scans of PHerc0139,
 PHerc0009B and PHerc0814, with the contrast adjusted, and maps the released weights draw from
 them. It is CC BY-NC 4.0, not MIT.
 
