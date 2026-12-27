@@ -40,19 +40,26 @@ Released by the same author under CC BY-NC 4.0, the licence of the scan data:
 
 | Dataset | Licence | Revision used |
 |---|---|---|
-| `paranke/vesuvius-814-841-9b-studio-training-data` on Hugging Face (68.1 GB) | CC BY-NC 4.0 | `ad919d288ede1c4daf92725288bb6fe29c558591` |
+| `paranke/vesuvius-814-841-9b-studio-training-data` on Hugging Face (68.1 GB; since December 2026 it asks for a free login and for its terms to be accepted) | CC BY-NC 4.0 | `ad919d288ede1c4daf92725288bb6fe29c558591` |
 | `paranke/vesuvius-expanded9-training-data` on Hugging Face (30.8 GB) | CC BY-NC 4.0 | `6049be1c45ddb7f659db8cb4daad023c75e1f98f` |
 | `domenicor046/reader-v2-labels` on Hugging Face (1.1 GB) | MIT | `112fe71eb71b…` (as the release pinned it) |
 | CT for the Reader rows: the Vesuvius Challenge's public scan store | the scan data's own terms | |
 
 `training/samples/fetch.sh` fetches 32 files of the first two datasets (0.3 GB) for the
-tests. They stay on your disk and out of Git.
+tests; for the first it needs your Hugging Face token. They stay on your disk and out of Git.
 
 All of the above derive from the scans of the Herculaneum papyri made available by the
 Vesuvius Challenge (scrollprize.org), under its data terms.
+
+## The figure
+
+`docs/images/three-scrolls.png` shows crops of the Vesuvius Challenge's scans of PHerc0139,
+PHerc0009B and PHerc0814, with the contrast adjusted, and maps the released weights draw from
+them. It is CC BY-NC 4.0, not MIT.
 
 ## Libraries
 
 Fetched by Cargo at the versions in each `Cargo.lock`: Burn, CubeCL and cubek (MIT or
 Apache-2.0), `tch` and LibTorch for the trainer and the reference program, and others, each
-under its own licence.
+under its own licence. The released Mac program carries their licence texts in
+`THIRD-PARTY.txt`.

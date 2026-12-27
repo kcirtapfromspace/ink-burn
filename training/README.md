@@ -22,11 +22,17 @@ You need Rust and the LibTorch 2.11 SDK (the folder that holds `lib/` and `inclu
 export LIBTORCH=/absolute/path/to/libtorch
 export DYLD_LIBRARY_PATH="$LIBTORCH/lib"        # Linux: LD_LIBRARY_PATH
 
-sh training/samples/fetch.sh                    # 0.3 GB of public sample rows, each checked by SHA-256
+export HF_TOKEN=...                             # a read token; see below
+sh training/samples/fetch.sh                    # 0.3 GB of sample rows, each checked by SHA-256
 cd training/rust-ink-train
 cargo test --release --locked                   # runs one test at a time (.cargo/config.toml)
 cargo build --release --locked                  # target/release/ink-train
 ```
+
+About half of the sample files are from the main Studio dataset, which since December 2026 asks for a
+free Hugging Face login and for its terms to be accepted on
+[its page](https://huggingface.co/datasets/paranke/vesuvius-814-841-9b-studio-training-data).
+Do that once, then make a read token in your Hugging Face settings.
 
 The data tests fail, and do not skip, when the sample rows are missing. `INK_TRAIN_SAMPLES`
 names another folder for them. The tests of `rust-ink-studio` need no data:

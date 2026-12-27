@@ -1,7 +1,11 @@
 #!/bin/sh
 # Fetches the sample rows the trainer's tests read: two rows of the three-scroll training set
 # (one of them the fixed PHerc0841 holdout), its data.json, and two rows of the other-scroll
-# set, each at the revision the model's release pinned. About 0.3 GB, public, no login.
+# set, each at the revision the model's release pinned. About 0.3 GB.
+# The three-scroll set asks for a free Hugging Face login and for its terms to be accepted, on
+# https://huggingface.co/datasets/paranke/vesuvius-814-841-9b-studio-training-data
+# Do that once, then give a read token (https://huggingface.co/settings/tokens):
+#   HF_TOKEN=... sh fetch.sh
 # Every file is checked against the size and SHA-256 in fetched.tsv beside this script; a
 # file already here and right is not fetched again.
 # usage: fetch.sh [folder, default: this script's folder]
@@ -20,6 +24,16 @@ else
 fi
 right() { # <file> <bytes> <sha-256>
     [ -f "$1" ] && [ "$(wc -c < "$1" | tr -d ' ')" = "$2" ] && [ "$(hash_of "$1")" = "$3" ]
+}
+
+# The token goes to curl on its standard input, so it is not in the list of processes. curl does
+# not pass it on when Hugging Face redirects to another host.
+get() { # <url> <file>
+    if [ -n "${HF_TOKEN:-}" ]; then
+        printf 'header = "Authorization: Bearer %s"\n' "$HF_TOKEN" | curl -fsSL --retry 3 -K - -o "$2" "$1"
+    else
+        curl -fsSL --retry 3 -o "$2" "$1"
+    fi
 }
 
 fetched=0; kept=0
@@ -44,7 +58,11 @@ while IFS="$(printf '\t')" read -r url bytes sha; do
     if [ -n "${source:-}" ]; then
         cp "$source" "$file.part"
     else
-        curl -fsSL --retry 3 -o "$file.part" "$url"
+        get "$url" "$file.part" || {
+            echo "fetch: could not get $url" >&2
+            [ "$folder" != release ] || echo "fetch: this dataset needs a login: accept its terms on its page and set HF_TOKEN (see the head of this script)" >&2
+            exit 1
+        }
     fi
     if ! right "$file.part" "$bytes" "$sha"; then
         echo "fetch: $url is not the $bytes bytes with SHA-256 $sha" >&2
